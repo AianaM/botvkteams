@@ -1,4 +1,4 @@
-package bot
+package botvkteams
 
 import (
 	"fmt"
@@ -7,18 +7,12 @@ import (
 	"github.com/AianaM/botvkteams/internal/client"
 )
 
-type BotConfig struct {
-	Client  *client.Client
-	HostURL string
-	Token   string
+type Config struct {
+	Client *client.Client
 }
 
-func New(client *client.Client, hostURL string, token string) *BotConfig {
-	return &BotConfig{
-		Client:  client,
-		HostURL: hostURL,
-		Token:   token,
-	}
+func New(client *client.Client) *Config {
+	return &Config{Client: client}
 }
 
 type BaseResponseChecker interface {
@@ -40,7 +34,7 @@ func (b *BaseResponse) responseStatusOk() error {
 	return fmt.Errorf("response status is NotOK")
 }
 
-func (b *BotConfig) Do(request *http.Request, response BaseResponseChecker) (resp *http.Response, err error) {
+func (b *Config) Do(request *http.Request, response BaseResponseChecker) (resp *http.Response, err error) {
 	resp, err = b.Client.Do(request, response)
 	if err != nil {
 		return resp, err

@@ -1,8 +1,7 @@
-package bot
+package botvkteams
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"log"
 	"net/http"
@@ -11,13 +10,15 @@ import (
 )
 
 type EventsConfig struct {
-	Bot                   BotConfig
-	Url                   string
+	Bot                   Config
+	Path                  string
 	lastEventID, PollTime int
 
 	EventsChan chan *Events
 	Once       sync.Once
 }
+
+//#region Events
 
 type Events struct {
 	Events []Event `json:"events"`
@@ -49,38 +50,42 @@ type From struct {
 	UserId    string `json:"userId"`
 }
 
+//#endregion Events
+
 // pollTime - секунды
 // maxNotOk - подряд запросов со статусом не ok
-func (b BotConfig) StartEventsGet(ctx context.Context, lastEventID, pollTime int) *EventsConfig {
+func (b Config) StartEventsGet(ctx context.Context, lastEventID, pollTime int) *EventsConfig {
 	path := "/events/get"
 	config := EventsConfig{
 		Bot:         b,
-		Url:         b.HostURL + path,
+		Path:        path,
 		lastEventID: lastEventID,
 		PollTime:    pollTime,
 		EventsChan:  make(chan *Events),
 	}
 	go func() {
 		for {
-			resp, err := config.do(ctx)
-			if err != nil {
-				if errors.Is(err, context.Canceled) {
-					log.Println("graceful shutdown")
+			select {
+			case <-ctx.Done():
+				config.StopEventsGet()
+				return
+			default:
+				resp, err := config.do(ctx)
+				if err != nil {
+					log.Println("events error:", err)
 					config.StopEventsGet()
 					return
 				}
-				log.Println("events do:", err)
-				continue
-			}
 
-			eventsLen := len(resp.Events)
-			if eventsLen > 0 {
-				lastEventID := resp.Events[eventsLen-1].EventId
-				if lastEventID < 1 {
-					log.Println("error: lastEventID is", lastEventID, "eventsLen: ", eventsLen)
-				} else {
-					config.EventsChan <- resp
-					config.lastEventID = lastEventID
+				eventsLen := len(resp.Events)
+				if eventsLen > 0 {
+					lastEventID := resp.Events[eventsLen-1].EventId
+					if lastEventID < 1 {
+						log.Println("error: lastEventID is", lastEventID, "eventsLen: ", eventsLen)
+					} else {
+						config.EventsChan <- resp
+						config.lastEventID = lastEventID
+					}
 				}
 			}
 		}
@@ -96,11 +101,10 @@ func (config *EventsConfig) StopEventsGet() {
 }
 
 func (e *EventsConfig) do(ctx context.Context) (*Events, error) {
-	if req, err := e.Bot.Client.NewRequest(ctx, http.MethodGet, e.Url, nil); err != nil {
+	if req, err := e.Bot.Client.NewRequest(ctx, http.MethodGet, e.Path, nil); err != nil {
 		return nil, fmt.Errorf("creating request: %w", err)
 	} else {
 		query := req.URL.Query()
-		query.Add("token", e.Bot.Token)
 		query.Add("lastEventId", strconv.Itoa(e.lastEventID))
 		query.Add("pollTime", strconv.Itoa(e.PollTime))
 

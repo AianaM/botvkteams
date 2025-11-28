@@ -22,15 +22,13 @@ func ImmediateRetry(attempt int) time.Duration {
 type ShouldRetryStrategy func(err error, resp *http.Response) bool
 
 func DefaultShouldRetry(err error, resp *http.Response) bool {
-	if err != nil {
-		return true
-	}
-	return resp.StatusCode >= 502 && resp.StatusCode <= 504
+	shouldRetry := resp != nil && resp.Request.Context().Err() == nil && (err != nil || (resp.StatusCode >= 502 && resp.StatusCode <= 504))
+	return shouldRetry
 }
 
 func RetryInterceptor(maxRetries int, shouldRetry ShouldRetryStrategy, backoff BackoffStrategy) Interceptor {
 	return func(next http.RoundTripper) http.RoundTripper {
-		return &RetryTransport{transport: next, maxRetries: maxRetries, shouldRetry: shouldRetry}
+		return &RetryTransport{transport: next, maxRetries: maxRetries, shouldRetry: shouldRetry, backoff: backoff}
 	}
 }
 
@@ -38,6 +36,7 @@ type RetryTransport struct {
 	transport   http.RoundTripper
 	maxRetries  int
 	shouldRetry func(err error, resp *http.Response) bool
+	backoff     BackoffStrategy
 }
 
 func (s *RetryTransport) RoundTrip(r *http.Request) (*http.Response, error) {
@@ -47,7 +46,7 @@ func (s *RetryTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 		r.Body.Close()
 	}
 	var lastErr error
-	for i := 0; i <= s.maxRetries; i++ {
+	for i := 0; i < s.maxRetries; i++ {
 		if bodyBytes != nil {
 			r.Body = io.NopCloser(bytes.NewBuffer(bodyBytes))
 		}
@@ -57,8 +56,7 @@ func (s *RetryTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 		if !s.shouldRetry(err, resp) {
 			return resp, err
 		}
-
-		time.Sleep(time.Duration(math.Pow(2, float64(i))) * time.Second)
+		time.Sleep(s.backoff(i))
 
 		if resp != nil && resp.Body != nil {
 			io.Copy(io.Discard, resp.Body)

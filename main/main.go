@@ -7,18 +7,20 @@ import (
 	"os/signal"
 	"time"
 
-	"github.com/AianaM/botvkteams/internal/bot"
+	"github.com/AianaM/botvkteams"
 	"github.com/AianaM/botvkteams/internal/client"
 )
 
 func main() {
 	pollTime := 600
-	vkbot := bot.New(
+	vkbot := botvkteams.New(
 		client.New(time.Second*time.Duration(pollTime+10), []client.Interceptor{
+			botvkteams.AuthTokenInterceptor(os.Getenv("BOT_TOKEN")),
+			client.HostUrlInterceptor("myteam.mail.ru", "/bot/v1", "https"),
+			client.LoggingInterceptor(),
 			client.RetryInterceptor(3, client.DefaultShouldRetry, client.ExponentialBackoff),
+			client.IdentifierInterceptor(),
 		}),
-		"https://myteam.mail.ru/bot/v1/",
-		os.Getenv("BOT_TOKEN"),
 	)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
