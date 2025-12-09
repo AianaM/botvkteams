@@ -42,8 +42,16 @@ func main() {
 	}()
 
 	for events := range eventsConfig.EventsChan {
-		// TODO: logic
-		log.Println(events)
+		for _, v := range events.Events {
+			vkbot.SendText(
+				context.Background(),
+				botvkteams.SendTextPayload{
+					ChatId:    v.Payload.Chat.ChatId,
+					Text:      "Answer to " + v.Payload.Text,
+					ParseMode: botvkteams.Text,
+				},
+			)
+		}
 	}
 	log.Println("Shutdown complete")
 }

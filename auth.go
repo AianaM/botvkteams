@@ -2,12 +2,10 @@ package botvkteams
 
 import (
 	"net/http"
-
-	"github.com/AianaM/botvkteams/internal/client"
 )
 
 // Интерсептор для добавления токена
-func AuthTokenInterceptor(token string) client.Interceptor {
+func AuthTokenInterceptor(token string) func(http.RoundTripper) http.RoundTripper {
 	return func(next http.RoundTripper) http.RoundTripper {
 		return &authRoundTripper{next: next, token: token}
 	}

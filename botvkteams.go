@@ -1,18 +1,23 @@
 package botvkteams
 
 import (
+	"context"
 	"fmt"
+	"io"
 	"net/http"
-
-	"github.com/AianaM/botvkteams/internal/client"
 )
 
-type Config struct {
-	Client *client.Client
+type SomeClient interface {
+	Do(request *http.Request, bodyInterface interface{}) (resp *http.Response, err error)
+	NewRequest(ctx context.Context, httpMethod string, url string, body io.Reader) (*http.Request, error)
 }
 
-func New(client *client.Client) *Config {
-	return &Config{Client: client}
+type Config struct {
+	Client SomeClient
+}
+
+func New(someClient SomeClient) *Config {
+	return &Config{Client: someClient}
 }
 
 type BaseResponseChecker interface {
